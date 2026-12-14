@@ -53,13 +53,24 @@ Vários popups (de várias sessões) se empilham sem sobrepor. Qualquer erro, ou
 
 ## Configurar
 
-Variáveis de ambiente (no shell ou no `env` do `settings.json` do Claude Code):
+### Painel
+
+Rode `/avisos-popup:configurar` no Claude Code para abrir o painel. Nele você escolhe o som (os de `assets/` ou qualquer `.wav`/`.mp3` seu), o volume, o tempo na tela e as demais opções; **Testar** toca o som e **Salvar** grava em `~/.claude/avisos-popup.json`, que vale já no próximo aviso. Para abrir sem o Claude:
+
+```sh
+sh scripts/avisar.sh painel
+```
+
+### Variáveis de ambiente
+
+No shell ou no `env` do `settings.json` do Claude Code. Quando definidas, vencem o painel:
 
 | Variável | Padrão | Efeito |
 |---|---|---|
 | `CLAUDE_AVISOS_TEMPO` | `20` | segundos até o popup fechar sozinho (de 5 a 20) |
 | `CLAUDE_AVISOS_SOM` | `1` | `0` desliga o som |
-| `CLAUDE_AVISOS_SOM_ARQUIVO` | — | caminho de um `.wav` seu para tocar no lugar do som do plugin |
+| `CLAUDE_AVISOS_SOM_ARQUIVO` | `aviso.wav` | nome de um som de `assets/` ou caminho de um `.wav`/`.mp3` seu |
+| `CLAUDE_AVISOS_VOLUME` | `100` | volume do som, de 0 a 100 |
 | `CLAUDE_AVISOS_LIMITE` | `140` | máximo de caracteres da mensagem mostrados no popup |
 | `CLAUDE_AVISOS_RESPOSTA` | `1` | `0` faz o "terminei" ser só um aviso, sem campo de resposta e sem segurar o terminal |
 | `CLAUDE_AVISOS_DESLIGAR` | `0` | `1` desliga tudo |
@@ -68,4 +79,4 @@ Variáveis de ambiente (no shell ou no `env` do `settings.json` do Claude Code):
 
 ## Som
 
-`assets/aviso.wav` é o som do popup (WAV PCM; o Windows só toca esse formato). Para trocar, substitua esse arquivo ou aponte `CLAUDE_AVISOS_SOM_ARQUIVO` para outro `.wav`.
+Os sons do plugin ficam em `assets/` (`aviso.wav` é o padrão; `hey_listen.mp3` também vem junto). Qualquer `.wav` ou `.mp3` posto ali aparece no painel. No Windows o som toca pelo MCI, que aceita os dois formatos e o volume.

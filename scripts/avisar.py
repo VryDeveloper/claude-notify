@@ -10,10 +10,12 @@ Chamado pelos hooks do plugin com um modo e o JSON do hook na entrada padrão:
 Regra de ouro: qualquer erro termina calado com código 0 e sem saída, e o
 Claude segue com o fluxo normal do terminal. O plugin nunca pode travar o Claude.
 
-Configuração por variáveis de ambiente:
+Configuração: pelo painel (configurar.py, grava ~/.claude/avisos-popup.json) ou
+por variáveis de ambiente, que têm prioridade sobre o painel:
   CLAUDE_AVISOS_TEMPO     segundos até o popup fechar sozinho (padrão 20, máximo 20)
   CLAUDE_AVISOS_SOM       0 para não tocar som
-  CLAUDE_AVISOS_SOM_ARQUIVO  caminho de um .wav para usar no lugar do som do plugin
+  CLAUDE_AVISOS_SOM_ARQUIVO  som a tocar: nome de um arquivo de assets/ ou caminho de um .wav/.mp3
+  CLAUDE_AVISOS_VOLUME    volume do som, de 0 a 100 (padrão 100)
   CLAUDE_AVISOS_LIMITE    máximo de caracteres da mensagem no popup (padrão 140)
   CLAUDE_AVISOS_RESPOSTA  0 para o aviso de "terminei" não esperar resposta
   CLAUDE_AVISOS_DESLIGAR  1 para desligar tudo
@@ -39,7 +41,8 @@ LARGURA = 380
 MARGEM = 16
 ESPACO = 10
 RAIZ_PLUGIN = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SOM_PADRAO = os.path.join(RAIZ_PLUGIN, "assets", "aviso.wav")
+PASTA_SONS = os.path.join(RAIZ_PLUGIN, "assets")
+CONFIG = os.path.join(os.path.expanduser("~"), ".claude", "avisos-popup.json")
 PASTA_VAGAS = os.path.join(tempfile.gettempdir(), "claude-avisos")
 VAGA_VELHA = (
     60  # popup dura no máximo 20 s; vaga mais velha que isso é de um popup morto
@@ -58,11 +61,41 @@ CORES = {
 }
 
 
+def ler_config() -> dict:
+    """Ajustes salvos pelo painel (configurar.py); vazio se não houver."""
+    try:
+        with open(CONFIG, encoding="utf-8") as f:
+            dados = json.load(f)
+        return dados if isinstance(dados, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+_CONFIG: dict | None = None
+
+
+def opcao(nome: str, padrao: str | None = None) -> str | None:
+    """CLAUDE_AVISOS_X do ambiente vence; senão o valor "x" do painel; senão o padrão."""
+    global _CONFIG
+    if nome in os.environ:
+        return os.environ[nome]
+    if _CONFIG is None:
+        _CONFIG = ler_config()
+    valor = _CONFIG.get(nome.removeprefix("CLAUDE_AVISOS_").lower())
+    return padrao if valor is None else str(valor)
+
+
 def env_int(nome: str, padrao: int) -> int:
     try:
-        return int(os.environ.get(nome, padrao))
-    except ValueError:
+        return int(opcao(nome, str(padrao)))
+    except (TypeError, ValueError):
         return padrao
+
+
+def arquivo_som(valor: str | None) -> str:
+    """Nome solto é um som de assets/ (segue o plugin nas atualizações); caminho é do usuário."""
+    valor = valor or "aviso.wav"
+    return valor if os.path.isabs(valor) else os.path.join(PASTA_SONS, valor)
 
 
 def limite() -> int:
@@ -189,7 +222,7 @@ def claude_em_foco() -> bool:
     Só no Windows; nos outros sistemas, e em qualquer erro, devolve False e o
     popup aparece.
     """
-    if sys.platform != "win32" or os.environ.get("CLAUDE_AVISOS_SEMPRE") == "1":
+    if sys.platform != "win32" or opcao("CLAUDE_AVISOS_SEMPRE") == "1":
         return False
     try:
         import ctypes
@@ -245,24 +278,35 @@ def fim_recente(segundos: int = 180) -> bool:
         return False
 
 
-def tocar_som() -> None:
-    """Toca o som do plugin sem travar a janela. Nunca usa o som do sistema."""
-    if os.environ.get("CLAUDE_AVISOS_SOM", "1") == "0":
-        return
-    arquivo = os.environ.get("CLAUDE_AVISOS_SOM_ARQUIVO") or SOM_PADRAO
-    if not os.path.isfile(arquivo):
+def tocar_som(arquivo: str | None = None, volume: int | None = None) -> None:
+    """Toca o som escolhido (.wav ou .mp3) sem travar a janela. Nunca usa o som do sistema.
+
+    Sem argumentos usa o que está configurado; o painel passa os valores para o botão Testar.
+    """
+    if arquivo is None:
+        if opcao("CLAUDE_AVISOS_SOM", "1") == "0":
+            return
+        arquivo = arquivo_som(opcao("CLAUDE_AVISOS_SOM_ARQUIVO"))
+    if volume is None:
+        volume = env_int("CLAUDE_AVISOS_VOLUME", 100)
+    volume = min(100, max(0, volume))
+    if not os.path.isfile(arquivo) or volume == 0:
         return
     try:
         if sys.platform == "win32":
-            import winsound
+            import ctypes
 
-            winsound.PlaySound(
-                arquivo,
-                winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
-            )
+            # MCI toca mp3 e wav e tem volume; o som para se o processo sair antes do fim
+            mci = ctypes.windll.winmm.mciSendStringW
+            mci("close aviso", None, 0, None)
+            if mci(f'open "{arquivo}" type mpegvideo alias aviso', None, 0, None) == 0:
+                mci(f"setaudio aviso volume to {volume * 10}", None, 0, None)
+                mci("play aviso", None, 0, None)
             return
         comandos = (
-            [["afplay"]] if sys.platform == "darwin" else [["paplay"], ["aplay", "-q"]]
+            [["afplay", "-v", str(volume / 100)]]
+            if sys.platform == "darwin"
+            else [["paplay", f"--volume={volume * 65536 // 100}"], ["aplay", "-q"]]
         )
         for cmd in comandos:
             if shutil.which(cmd[0]):
@@ -777,7 +821,7 @@ def modo_permissao(dados: dict, tempo: int) -> dict | None:
 def modo_fim(dados: dict, tempo: int) -> dict | None:
     resumo = encurtar(ultima_mensagem(dados), limite()) or "Terminei o que você pediu."
     marcar_fim()
-    if os.environ.get("CLAUDE_AVISOS_RESPOSTA", "1") == "0":
+    if opcao("CLAUDE_AVISOS_RESPOSTA", "1") == "0":
         Popup(
             dados,
             "Terminei",
@@ -870,7 +914,7 @@ def soltar_em_segundo_plano(modo: str, dados: dict) -> None:
 
 
 def principal(argv: list[str]) -> int:
-    if os.environ.get("CLAUDE_AVISOS_DESLIGAR") == "1" or not argv:
+    if opcao("CLAUDE_AVISOS_DESLIGAR") == "1" or not argv:
         return 0
     modo = argv[0]
     if "--arquivo" in argv:
