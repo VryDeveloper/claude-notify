@@ -1,0 +1,2 @@
+# sh nao le CRLF: sem isto, o clone no Windows pode quebrar os hooks
+*.sh text eol=lf

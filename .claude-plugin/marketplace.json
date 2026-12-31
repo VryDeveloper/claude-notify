@@ -1,12 +1,12 @@
 {
   "name": "claudenotify",
   "owner": { "name": "VryDeveloper" },
-  "metadata": { "description": "Popup no canto da tela quando o Claude Code termina ou pede permissão." },
+  "metadata": { "description": "Desktop popups for Claude Code: know when it finishes or needs permission." },
   "plugins": [
     {
       "name": "avisos-popup",
       "source": "./",
-      "description": "Popup no canto superior direito quando o Claude termina ou pede permissão, com botões para aprovar e campo de resposta rápida."
+      "description": "Desktop popup when Claude Code finishes or needs permission, with approve buttons and a quick reply field."
     }
   ]
 }

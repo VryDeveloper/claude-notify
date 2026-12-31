@@ -1,82 +1,92 @@
-# avisos-popup
+# Claude Notify
 
-Plugin do Claude Code que abre um popup no **canto superior direito da tela** quando o Claude:
+**Stop missing the moment Claude Code needs you.** A small desktop popup shows up when Claude asks for permission, asks a question or finishes, and you can answer permissions and send the next instruction without going back to the terminal.
 
-- **pede permissão** → botões **Permitir**, **Negar** (com motivo opcional) e **Sempre** (quando o Claude Code oferece "sempre permitir");
-- **termina o trabalho** → mostra o resumo da última mensagem e um campo de **resposta rápida**: o que você digitar vira a próxima instrução e ele continua trabalhando;
-- **faz uma pergunta** (AskUserQuestion) → avisa para você voltar ao terminal;
-- manda outros avisos do Claude Code.
+[Português](README.pt-BR.md)
 
-Assim você dá alt+tab, faz outra coisa e é chamado quando precisar.
+![Popup asking for permission, then showing that the task is done with a quick reply](docs/demo.gif)
 
-O popup entra deslizando, fica flutuando de leve (para quando o mouse está em cima), toca um som próprio (`assets/aviso.wav`) e mostra só o começo da mensagem, para não tomar a tela. **Clicar no popup** (fora dos botões e do campo) leva você para a janela do Claude.
+## What it does
 
-**Só quando você não está olhando.** No Windows, se a janela do Claude (o Claude Desktop ou o terminal onde o Claude Code roda) estiver em foco, o popup não aparece e o pedido fica no lugar de sempre. Se você sair da janela depois, o aviso de "estou esperando você" do Claude Code vira um popup.
+| When Claude... | The popup lets you... |
+| --- | --- |
+| asks for permission | **Allow**, **Deny** (with an optional reason) or **Always** allow, when Claude Code offers it |
+| finishes a task | read a short summary and type a **quick reply**, which becomes the next instruction |
+| asks a question | know that it is time to go back to the terminal |
+| sends another notification | read it without switching windows |
 
-## Onde funciona
+- **Quiet when you are looking.** On Windows, nothing pops up while the Claude window is focused.
+- **Local.** No account and no network calls. Python standard library only.
+- **Never blocks Claude for long.** If you ignore it, the popup closes in 20 seconds at most and Claude Code continues as usual.
+- **English and Portuguese**, following your system language.
 
-- **Claude Code no terminal** do seu PC: sim.
-- **Claude Desktop, sessões de código locais** (aba Code rodando no seu PC): sim, testado. Elas usam o Claude Code do seu PC e os plugins instalados no seu usuário.
-- **Sessões na nuvem** (Claude Code na web ou sessões remotas): não, o hook roda no servidor, não no seu PC.
-- **Conversas normais do Claude** (aba Chat): não, elas não têm hooks.
+## Install
 
-## Instalar
+You need Python 3.9 or later with tkinter. The official Python installers for Windows and macOS include it. On Debian or Ubuntu, run `sudo apt install python3-tk`.
 
-Precisa de Python 3 com tkinter (já vem no instalador oficial do Python no Windows e no macOS; no Linux: `sudo apt install python3-tk`).
+Inside Claude Code:
 
-Dentro do Claude Code:
-
-```
+```text
 /plugin install avisos-popup --marketplace VryDeveloper/claude-notify
 ```
 
-Ou, para testar a partir de um clone local:
+This needs Claude Code 2.1.275 or later. On older versions:
 
-```bash
+```text
+/plugin marketplace add VryDeveloper/claude-notify
+/plugin install avisos-popup@claudenotify
+```
+
+`avisos-popup` ("popup notices" in Portuguese) is the plugin's install name.
+
+## Where it works
+
+| | Popup and buttons | Hidden while Claude is focused | Click to open the Claude window |
+| --- | --- | --- | --- |
+| Windows | Yes | Yes | Yes |
+| Linux (X11) | Yes | No | No |
+| macOS | Not tested yet | No | No |
+
+It works with Claude Code in the terminal and with local Code sessions in Claude Desktop. It does not work in cloud sessions, where hooks run on a server, or in regular Claude chats, which have no hooks.
+
+Tried it on macOS or Wayland? Please [open an issue](https://github.com/VryDeveloper/claude-notify/issues) and say how it went.
+
+## Settings
+
+Run `/avisos-popup:settings` in Claude Code to change the sound, volume, time on screen and language. The panel saves to `~/.claude/avisos-popup.json`, and changes apply from the next popup.
+
+Environment variables override the panel:
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `CLAUDE_AVISOS_IDIOMA` | `auto` | language: `auto`, `en` or `pt` |
+| `CLAUDE_AVISOS_TEMPO` | `20` | seconds until the popup closes, from 5 to 20 |
+| `CLAUDE_AVISOS_SOM` | `1` | `0` turns the sound off |
+| `CLAUDE_AVISOS_SOM_ARQUIVO` | `aviso.wav` | a sound in `assets/`, or the full path of your own `.wav` or `.mp3` |
+| `CLAUDE_AVISOS_VOLUME` | `100` | volume, from 0 to 100 |
+| `CLAUDE_AVISOS_LIMITE` | `140` | maximum message length in the popup |
+| `CLAUDE_AVISOS_RESPOSTA` | `1` | `0` removes the quick reply field |
+| `CLAUDE_AVISOS_SEMPRE` | `0` | `1` notifies even when Claude is focused |
+| `CLAUDE_AVISOS_DESLIGAR` | `0` | `1` turns everything off |
+| `CLAUDE_AVISOS_PYTHON` | | path of the Python to use, if it is not found automatically |
+
+## How it works
+
+[Claude Code hooks](https://code.claude.com/docs/en/hooks) call `scripts/avisar.py`, which opens a tkinter window and returns your choice to Claude. While a permission or "Done" popup is open, Claude waits for it. Any error, or a missing Python, makes the script exit silently so Claude Code shows its normal prompt.
+
+## Contributing
+
+Bug reports, translations and macOS or Linux fixes are welcome.
+
+```sh
+git clone https://github.com/VryDeveloper/claude-notify
+cd claude-notify
+python tests/test_config.py
 claude --plugin-dir .
 ```
 
-## Como funciona
+To add a language, add a dictionary to `scripts/idioma.py`. Code comments are in Portuguese, but issues and pull requests in English are welcome.
 
-São hooks do Claude Code (`hooks/hooks.json`) que chamam `scripts/avisar.py`:
+## License
 
-| Evento | O que o popup faz | Volta para o Claude |
-|---|---|---|
-| `PermissionRequest` | Permitir / Sempre / Negar | a decisão; se você fechar (✕ ou Esc) ou o tempo acabar, o pedido normal aparece no terminal |
-| `Stop` | resumo + resposta rápida | sua resposta como próxima instrução; Ok/Esc só fecha |
-| `PreToolUse` (AskUserQuestion) | avisa da pergunta | nada (não bloqueia) |
-| `Notification` | aviso simples (ex.: "estou esperando você"), se não houver outro popup aberto | nada (não bloqueia) |
-
-Vários popups (de várias sessões) se empilham sem sobrepor. Qualquer erro, ou falta de Python/tkinter, faz o script sair calado: o Claude segue normal no terminal.
-
-**Atenção:** enquanto um popup de permissão ou de "terminei" está aberto (no máximo 20 s), o Claude espera por ele. Para responder na janela do Claude, clique no popup: ele fecha e leva você para lá.
-
-## Configurar
-
-### Painel
-
-Rode `/avisos-popup:configurar` no Claude Code para abrir o painel. Nele você escolhe o som (os de `assets/` ou qualquer `.wav`/`.mp3` seu), o volume, o tempo na tela e as demais opções; **Testar** toca o som e **Salvar** grava em `~/.claude/avisos-popup.json`, que vale já no próximo aviso. Para abrir sem o Claude:
-
-```sh
-sh scripts/avisar.sh painel
-```
-
-### Variáveis de ambiente
-
-No shell ou no `env` do `settings.json` do Claude Code. Quando definidas, vencem o painel:
-
-| Variável | Padrão | Efeito |
-|---|---|---|
-| `CLAUDE_AVISOS_TEMPO` | `20` | segundos até o popup fechar sozinho (de 5 a 20) |
-| `CLAUDE_AVISOS_SOM` | `1` | `0` desliga o som |
-| `CLAUDE_AVISOS_SOM_ARQUIVO` | `aviso.wav` | nome de um som de `assets/` ou caminho de um `.wav`/`.mp3` seu |
-| `CLAUDE_AVISOS_VOLUME` | `100` | volume do som, de 0 a 100 |
-| `CLAUDE_AVISOS_LIMITE` | `140` | máximo de caracteres da mensagem mostrados no popup |
-| `CLAUDE_AVISOS_RESPOSTA` | `1` | `0` faz o "terminei" ser só um aviso, sem campo de resposta e sem segurar o terminal |
-| `CLAUDE_AVISOS_DESLIGAR` | `0` | `1` desliga tudo |
-| `CLAUDE_AVISOS_SEMPRE` | `0` | `1` avisa mesmo com a janela do Claude em foco |
-| `CLAUDE_AVISOS_PYTHON` | — | caminho do Python a usar, se o automático não achar |
-
-## Som
-
-Os sons do plugin ficam em `assets/` (`aviso.wav` é o padrão; `hey_listen.mp3` também vem junto). Qualquer `.wav` ou `.mp3` posto ali aparece no painel. No Windows o som toca pelo MCI, que aceita os dois formatos e o volume.
+[MIT](LICENSE). Community project, not affiliated with Anthropic.

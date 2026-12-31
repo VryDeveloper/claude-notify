@@ -1,6 +1,11 @@
 {
   "name": "avisos-popup",
-  "version": "0.5.0",
-  "description": "Popup no canto superior direito quando o Claude termina ou pede permissão, com botões para aprovar e campo de resposta rápida.",
-  "author": { "name": "VryDeveloper" }
+  "displayName": "Claude Notify",
+  "version": "1.0.0",
+  "description": "Desktop popup when Claude Code finishes or needs permission, with approve buttons and a quick reply field.",
+  "author": { "name": "VryDeveloper" },
+  "homepage": "https://github.com/VryDeveloper/claude-notify",
+  "repository": "https://github.com/VryDeveloper/claude-notify",
+  "license": "MIT",
+  "keywords": ["notifications", "popup", "permissions", "hooks"]
 }

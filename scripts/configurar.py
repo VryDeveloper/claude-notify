@@ -11,7 +11,8 @@ import os
 import tkinter as tk
 from tkinter import filedialog
 
-from avisar import CONFIG, CORES, PASTA_SONS, arquivo_som, ler_config, tocar_som
+from avisar import CONFIG, CORES, PASTA_SONS, arquivo_som, ler_config, t, tocar_som
+from idioma import IDIOMAS
 
 EXTENSOES = (".wav", ".mp3")
 
@@ -26,7 +27,7 @@ def sons_do_plugin() -> list[str]:
 def main() -> None:
     cfg = ler_config()
     raiz = tk.Tk()
-    raiz.title("Avisos do Claude · configuração")
+    raiz.title(t("Avisos do Claude · configuração"))
     raiz.configure(bg=CORES["fundo"], padx=18, pady=14)
     raiz.resizable(False, False)
 
@@ -60,6 +61,7 @@ def main() -> None:
     volume = tk.IntVar(value=num("volume", 100))
     tempo = tk.IntVar(value=num("tempo", 20))
     limite = tk.IntVar(value=num("limite", 140))
+    idioma = tk.StringVar(value=IDIOMAS.get(str(cfg.get("idioma")), IDIOMAS["auto"]))
 
     opcoes = sons_do_plugin()
     atual = str(cfg.get("som_arquivo") or "aviso.wav")
@@ -79,30 +81,35 @@ def main() -> None:
         nonlocal linha
         linha += 1
 
-    tk.Checkbutton(raiz, text="Avisos ligados", variable=ligado, **marca).grid(
+    tk.Checkbutton(raiz, text=t("Avisos ligados"), variable=ligado, **marca).grid(
         row=linha, column=0, columnspan=2, sticky="w"
     )
     proxima()
-    tk.Checkbutton(raiz, text="Tocar som", variable=com_som, **marca).grid(
+    tk.Checkbutton(raiz, text=t("Tocar som"), variable=com_som, **marca).grid(
         row=linha, column=0, columnspan=2, sticky="w"
     )
     proxima()
 
-    rotulo("Som")
+    rotulo(t("Som"))
     caixa_som = tk.Frame(raiz, bg=CORES["fundo"])
     caixa_som.grid(row=linha, column=1, sticky="w")
-    menu = tk.OptionMenu(caixa_som, som, *opcoes)
-    menu.configure(
-        bg=CORES["codigo"], fg=CORES["texto"], activebackground=CORES["neutro"],
-        activeforeground=CORES["texto"], highlightthickness=0, width=18, anchor="w",
-    )
-    menu["menu"].configure(bg=CORES["codigo"], fg=CORES["texto"])
+
+    def lista(pai, var: tk.StringVar, valores) -> tk.OptionMenu:
+        m = tk.OptionMenu(pai, var, *valores)
+        m.configure(
+            bg=CORES["codigo"], fg=CORES["texto"], activebackground=CORES["neutro"],
+            activeforeground=CORES["texto"], highlightthickness=0, width=18, anchor="w",
+        )
+        m["menu"].configure(bg=CORES["codigo"], fg=CORES["texto"])
+        return m
+
+    menu = lista(caixa_som, som, opcoes)
     menu.pack(side="left")
 
     def procurar() -> None:
         caminho = filedialog.askopenfilename(
-            parent=raiz, title="Escolha um som",
-            filetypes=[("Áudio", "*.wav *.mp3"), ("Todos", "*.*")],
+            parent=raiz, title=t("Escolha um som"),
+            filetypes=[(t("Áudio"), "*.wav *.mp3"), (t("Todos"), "*.*")],
         )
         if caminho:
             caminho = os.path.normpath(caminho)
@@ -116,15 +123,15 @@ def main() -> None:
             relief="flat", padx=10, pady=3, cursor="hand2",
         )
 
-    botao(caixa_som, "Escolher…", "neutro", procurar).pack(side="left", padx=(6, 0))
-    botao(caixa_som, "▶ Testar", "laranja",
+    botao(caixa_som, t("Escolher…"), "neutro", procurar).pack(side="left", padx=(6, 0))
+    botao(caixa_som, t("▶ Testar"), "laranja",
           lambda: tocar_som(arquivo_som(som.get()), volume.get())).pack(side="left", padx=(6, 0))
     proxima()
 
     for texto, var, de, ate, passo in (
-        ("Volume (%)", volume, 0, 100, 5),
-        ("Tempo na tela (s)", tempo, 5, 20, 1),
-        ("Máx. de caracteres", limite, 40, 400, 10),
+        (t("Volume (%)"), volume, 0, 100, 5),
+        (t("Tempo na tela (s)"), tempo, 5, 20, 1),
+        (t("Máx. de caracteres"), limite, 40, 400, 10),
     ):
         rotulo(texto)
         tk.Scale(raiz, variable=var, from_=de, to=ate, resolution=passo, **barra).grid(
@@ -133,12 +140,16 @@ def main() -> None:
         proxima()
 
     tk.Checkbutton(
-        raiz, text='Campo de resposta rápida no "Terminei"', variable=resposta, **marca
+        raiz, text=t('Campo de resposta rápida no "Terminei"'), variable=resposta, **marca
     ).grid(row=linha, column=0, columnspan=2, sticky="w")
     proxima()
     tk.Checkbutton(
-        raiz, text="Avisar mesmo com a janela do Claude em foco", variable=sempre, **marca
+        raiz, text=t("Avisar mesmo com a janela do Claude em foco"), variable=sempre, **marca
     ).grid(row=linha, column=0, columnspan=2, sticky="w")
+    proxima()
+
+    rotulo(t("Idioma"))
+    lista(raiz, idioma, IDIOMAS.values()).grid(row=linha, column=1, sticky="w")
     proxima()
 
     situacao = tk.Label(raiz, text="", bg=CORES["fundo"], fg=CORES["fraco"], anchor="w")
@@ -154,6 +165,7 @@ def main() -> None:
             "tempo": tempo.get(),
             "limite": limite.get(),
             "resposta": 1 if resposta.get() else 0,
+            "idioma": next((c for c, n in IDIOMAS.items() if n == idioma.get()), "auto"),
             "sempre": 1 if sempre.get() else 0,
         }
         try:
@@ -163,16 +175,16 @@ def main() -> None:
                 json.dump(novo, f, ensure_ascii=False, indent=2)
             os.replace(temp, CONFIG)  # troca atômica: um aviso nunca lê o arquivo pela metade
         except OSError as erro:
-            situacao.configure(text=f"Não salvou: {erro}", fg=CORES["vermelho"])
+            situacao.configure(text=t("Não salvou: {erro}", erro=erro), fg=CORES["vermelho"])
             return
         vencem = [n for n in os.environ if n.startswith("CLAUDE_AVISOS_") and n != "CLAUDE_AVISOS_PYTHON"]
-        aviso = f" (no ambiente, {', '.join(vencem)} vence o painel)" if vencem else ""
-        situacao.configure(text="Salvo." + aviso, fg=CORES["verde"])
+        aviso = t(" (no ambiente, {nomes} vence o painel)", nomes=", ".join(vencem)) if vencem else ""
+        situacao.configure(text=t("Salvo.") + aviso, fg=CORES["verde"])
 
     rodape = tk.Frame(raiz, bg=CORES["fundo"])
     rodape.grid(row=linha, column=0, columnspan=2, sticky="e", pady=(10, 0))
-    botao(rodape, "Fechar", "neutro", raiz.destroy).pack(side="right", padx=(6, 0))
-    botao(rodape, "Salvar", "verde", salvar).pack(side="right")
+    botao(rodape, t("Fechar"), "neutro", raiz.destroy).pack(side="right", padx=(6, 0))
+    botao(rodape, t("Salvar"), "verde", salvar).pack(side="right")
 
     raiz.bind("<Escape>", lambda _e: raiz.destroy())
     raiz.mainloop()

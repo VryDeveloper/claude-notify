@@ -18,6 +18,7 @@ por variáveis de ambiente, que têm prioridade sobre o painel:
   CLAUDE_AVISOS_VOLUME    volume do som, de 0 a 100 (padrão 100)
   CLAUDE_AVISOS_LIMITE    máximo de caracteres da mensagem no popup (padrão 140)
   CLAUDE_AVISOS_RESPOSTA  0 para o aviso de "terminei" não esperar resposta
+  CLAUDE_AVISOS_IDIOMA    auto (padrão, segue o sistema), pt ou en
   CLAUDE_AVISOS_DESLIGAR  1 para desligar tudo
   CLAUDE_AVISOS_SEMPRE    1 para avisar mesmo com a janela do Claude em foco
 
@@ -36,6 +37,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+from idioma import traduzir
 
 LARGURA = 380
 MARGEM = 16
@@ -85,6 +88,11 @@ def opcao(nome: str, padrao: str | None = None) -> str | None:
     return padrao if valor is None else str(valor)
 
 
+def t(texto: str, /, **campos) -> str:
+    """Texto no idioma escolhido (ou no do sistema)."""
+    return traduzir(texto, opcao("CLAUDE_AVISOS_IDIOMA"), **campos)
+
+
 def env_int(nome: str, padrao: int) -> int:
     try:
         return int(opcao(nome, str(padrao)))
@@ -95,7 +103,11 @@ def env_int(nome: str, padrao: int) -> int:
 def arquivo_som(valor: str | None) -> str:
     """Nome solto é um som de assets/ (segue o plugin nas atualizações); caminho é do usuário."""
     valor = valor or "aviso.wav"
-    return valor if os.path.isabs(valor) else os.path.join(PASTA_SONS, valor)
+    if os.path.isabs(valor):
+        return valor
+    caminho = os.path.join(PASTA_SONS, valor)
+    # som que saiu do plugin numa atualização: toca o padrão em vez de ficar mudo
+    return caminho if os.path.isfile(caminho) else os.path.join(PASTA_SONS, "aviso.wav")
 
 
 def limite() -> int:
@@ -743,7 +755,10 @@ class Popup:
             self.terminar(None)
             return
         self.relogio.configure(
-            text=f"clique para abrir o Claude · fecha em {self.restante}s"
+            text=t(
+                "clique para abrir o Claude · fecha em {segundos}s",
+                segundos=self.restante,
+            )
         )
         self.restante -= 1
         self.raiz.after(1000, self._contar)
@@ -776,24 +791,24 @@ class Popup:
 
 
 def modo_permissao(dados: dict, tempo: int) -> dict | None:
-    nome = dados.get("tool_name", "ferramenta")
+    nome = dados.get("tool_name") or t("ferramenta")
     entrada = dados.get("tool_input") or {}
-    corpo = f"Quer usar {nome}"
+    corpo = t("Quer usar {nome}", nome=nome)
     if isinstance(entrada, dict) and entrada.get("description"):
         corpo += f": {encurtar(entrada['description'], 100)}"
     sugestoes = dados.get("permission_suggestions")
-    botoes = [("Negar", "negar", "vermelho")]
+    botoes = [(t("Negar"), "negar", "vermelho")]
     if sugestoes:
-        botoes.append(("Sempre", "sempre", "neutro"))
-    botoes.append(("Permitir", "permitir", "verde"))
+        botoes.append((t("Sempre"), "sempre", "neutro"))
+    botoes.append((t("Permitir"), "permitir", "verde"))
 
     acao, texto = Popup(
         dados,
-        "Pedido de permissão",
+        t("Pedido de permissão"),
         corpo,
         detalhe_ferramenta(nome, entrada),
         botoes=botoes,
-        campo="Motivo, se negar (opcional)",
+        campo=t("Motivo, se negar (opcional)"),
         acao_enter="negar",
         tempo=tempo,
     ).esperar()
@@ -803,12 +818,11 @@ def modo_permissao(dados: dict, tempo: int) -> dict | None:
     if acao == "sempre":
         decisao["updatedPermissions"] = sugestoes
     elif acao == "negar":
-        motivo = texto or "O usuário negou pela notificação."
         decisao = {
             "behavior": "deny",
-            "message": f"O usuário negou pela notificação: {motivo}"
+            "message": t("O usuário negou pela notificação: {motivo}", motivo=texto)
             if texto
-            else motivo,
+            else t("O usuário negou pela notificação."),
         }
     return {
         "hookSpecificOutput": {
@@ -819,12 +833,14 @@ def modo_permissao(dados: dict, tempo: int) -> dict | None:
 
 
 def modo_fim(dados: dict, tempo: int) -> dict | None:
-    resumo = encurtar(ultima_mensagem(dados), limite()) or "Terminei o que você pediu."
+    resumo = encurtar(ultima_mensagem(dados), limite()) or t(
+        "Terminei o que você pediu."
+    )
     marcar_fim()
     if opcao("CLAUDE_AVISOS_RESPOSTA", "1") == "0":
         Popup(
             dados,
-            "Terminei",
+            t("Terminei"),
             resumo,
             botoes=[("Ok", "ok", "neutro")],
             tempo=min(tempo, 30),
@@ -832,17 +848,19 @@ def modo_fim(dados: dict, tempo: int) -> dict | None:
         return None
     acao, texto = Popup(
         dados,
-        "Terminei",
+        t("Terminei"),
         resumo,
-        botoes=[("Ok", "ok", "neutro"), ("Enviar", "enviar", "laranja")],
-        campo="Resposta rápida (Enter envia)",
+        botoes=[("Ok", "ok", "neutro"), (t("Enviar"), "enviar", "laranja")],
+        campo=t("Resposta rápida (Enter envia)"),
         acao_enter="enviar",
         tempo=tempo,
     ).esperar()
     if acao == "enviar" and texto:
         return {
             "decision": "block",
-            "reason": f"Resposta do usuário pela notificação: {texto}",
+            "reason": t(
+                "Resposta do usuário pela notificação: {texto}", texto=texto
+            ),
         }
     return None
 
@@ -859,8 +877,8 @@ def modo_pergunta(dados: dict, tempo: int) -> None:
         )
     Popup(
         dados,
-        "Tenho uma pergunta",
-        texto or "Responda no terminal.",
+        t("Tenho uma pergunta"),
+        texto or t("Responda no terminal."),
         botoes=[("Ok", "ok", "neutro")],
         tempo=min(tempo, 120),
     ).esperar()
@@ -877,14 +895,14 @@ def modo_aviso(dados: dict, tempo: int) -> None:
     if tipo == "idle_prompt":
         if fim_recente():
             return  # o popup de "terminei" acabou de avisar
-        dados = {**dados, "title": "Estou esperando você"}
-        mensagem = "Terminei e estou esperando sua resposta no Claude."
+        dados = {**dados, "title": t("Estou esperando você")}
+        mensagem = t("Terminei e estou esperando sua resposta no Claude.")
     elif tipo == "permission_prompt":
-        dados = {**dados, "title": "Preciso da sua permissão"}
-        mensagem = f"{mensagem}\nResponda na janela do Claude."
+        dados = {**dados, "title": t("Preciso da sua permissão")}
+        mensagem = f"{mensagem}\n{t('Responda na janela do Claude.')}"
     Popup(
         dados,
-        dados.get("title") or "Aviso",
+        dados.get("title") or t("Aviso"),
         encurtar(mensagem, limite()),
         botoes=[("Ok", "ok", "neutro")],
         tempo=min(tempo, 20),
